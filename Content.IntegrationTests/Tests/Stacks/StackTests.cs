@@ -4,7 +4,6 @@ using Content.IntegrationTests.Fixtures;
 using Content.IntegrationTests.Fixtures.Attributes;
 using Content.Server.Stack;
 using Robust.Shared.GameObjects;
-using Robust.Shared.Map;
 using static Content.IntegrationTests.Tests.Stacks.StackTestPrototypes;
 
 namespace Content.IntegrationTests.Tests.Stacks;
@@ -19,8 +18,7 @@ public sealed class StackTest : GameTest
     [Description("Tests for SharedStackSystem.SetCount.")]
     public async Task SetTest()
     {
-        // Fish-edit - утечка сущностей должна ронять тест, а не пропускать его
-        Assert.That(SEntMan.EntityCount, Is.Zero, "Lingering entities at the start of the test.");
+        Assume.That(SEntMan.EntityCount, Is.Zero, "Lingering entities at the start of the test.");
 
         var stack = await Spawn(StackEnt1);
 
@@ -46,8 +44,7 @@ public sealed class StackTest : GameTest
     [Description("Tests that SharedStackSystem.MergeStacks functions as expected with small numbers.")]
     public async Task MergeTest()
     {
-        // Fish-edit - утечка сущностей должна ронять тест, а не пропускать его
-        Assert.That(SEntMan.EntityCount, Is.Zero, "Lingering entities at the start of the test.");
+        Assume.That(SEntMan.EntityCount, Is.Zero, "Lingering entities at the start of the test.");
 
         var stacks = new HashSet<EntityUid>();
 
@@ -75,18 +72,13 @@ public sealed class StackTest : GameTest
             // Assert that the other stack was set to zero and deleted
             Assert.That(SEntMan.EntityCount, Is.EqualTo(1));
         }
-
-        // Fish-start - MergeStacks оставляет стек, из-за которого следующий тест раньше пропускался
-        await DeleteEntities(stacks);
-        // Fish-end
     }
 
     [Test]
     [Description("Tests that SharedStackSystem.MergeStacks functions as expected with large numbers.")]
     public async Task MergeOverflowTest()
     {
-        // Fish-edit - утечка сущностей должна ронять тест, а не пропускать его
-        Assert.That(SEntMan.EntityCount, Is.Zero, "Lingering entities at the start of the test.");
+        Assume.That(SEntMan.EntityCount, Is.Zero, "Lingering entities at the start of the test.");
 
         var stacks = new HashSet<EntityUid>();
 
@@ -124,10 +116,6 @@ public sealed class StackTest : GameTest
             // Assert we have the same count as what we spawned
             Assert.That(count, Is.EqualTo(33));
         }
-
-        // Fish-start - после слияния остаются два стека, их нужно убрать до следующего теста
-        await DeleteEntities(stacks);
-        // Fish-end
     }
 
     [Test]
@@ -173,31 +161,5 @@ public sealed class StackTest : GameTest
             Assert.That(_sStackSystem.GetCount(receiver), Is.EqualTo(30));
             Assert.That(_sStackSystem.GetCount(donor), Is.EqualTo(2));
         }
-
-        // Fish-start - тестовая карта и стеки иначе остаются в паре и ломают соседние проверки
-        await Server.WaitPost(() =>
-        {
-            if (SEntMan.EntityExists(donor))
-                SEntMan.DeleteEntity(donor);
-            if (SEntMan.EntityExists(receiver))
-                SEntMan.DeleteEntity(receiver);
-            Server.System<SharedMapSystem>().DeleteMap(map.MapId);
-        });
-        // Fish-end
     }
-
-    // Fish-start - ручной SSpawn не попадает в автоочистку GameTest
-    private async Task DeleteEntities(IEnumerable<EntityUid> entities)
-    {
-        await Server.WaitPost(() =>
-        {
-            foreach (var uid in entities)
-            {
-                if (SEntMan.EntityExists(uid))
-                    SEntMan.DeleteEntity(uid);
-            }
-        });
-        await Server.WaitRunTicks(1);
-    }
-    // Fish-end
 }

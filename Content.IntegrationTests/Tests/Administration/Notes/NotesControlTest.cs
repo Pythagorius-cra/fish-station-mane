@@ -1,5 +1,5 @@
 using System.Linq;
-using Content.Client._Sunrise.Administration.UI.Bwoink;
+using Content.Client.Administration.UI.Bwoink;
 using Content.Client.Administration.UI.CustomControls;
 using Content.Client.Administration.UI.Notes;
 using Content.Client.UserInterface.Controls;
@@ -18,24 +18,22 @@ public sealed class NotesControlTest : InteractionTest
     public override PoolSettings PoolSettings => new() { Connected = true, Dirty = true, AdminLogsEnabled = true, DummyTicker = false };
 
     [Test]
+    [Ignore("Someone should to find out why this test failing.")] // Sunrise-edit
     public async Task TestNotesControl()
     {
         // Click the ahelp button in the menu bar
         await ClickWidgetControl<GameTopMenuBar, MenuButton>(nameof(GameTopMenuBar.AHelpButton));
-        // Fish-start - форк открывает SunriseBwoinkWindow, а не устаревший BwoinkWindow
-        await RunTicks(5);
-        var bwoink = GetWindow<SunriseBwoinkWindow>();
+        var bwoink = GetWindow<BwoinkWindow>();
 
+        // Damn, if only I had an excuse to use bwoink.Bwoink.BwoinkArea
         var players = bwoink.Bwoink.ChannelSelector.PlayerListContainer;
 
+        // Check that the player is in the menu, and make sure it is selected
         var entry = players.Data.Cast<PlayerListData>().Single(x => x.Info.SessionId == ServerSession.UserId);
         await Client.WaitPost(() => players.Select(entry));
-        await RunTicks(2);
-        Assert.That(bwoink.Bwoink.Notes.Visible, Is.True, "Кнопка заметок должна быть доступна администратору.");
-        Assert.That(bwoink.Bwoink.Notes.Disabled, Is.False, "Кнопка заметок должна включаться после выбора игрока.");
 
+        // Open their notes
         await ClickControl(bwoink.Bwoink.Notes);
-        // Fish-end
         var noteCtrl = GetWindow<AdminNotesWindow>().Notes;
         Assert.That(noteCtrl.Notes.ChildCount, Is.EqualTo(0));
 

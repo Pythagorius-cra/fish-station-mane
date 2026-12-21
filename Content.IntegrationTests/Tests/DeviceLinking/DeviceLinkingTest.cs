@@ -10,9 +10,6 @@ namespace Content.IntegrationTests.Tests.DeviceLinking;
 
 public sealed class DeviceLinkingTest : GameTest
 {
-    // Fish-edit - проверка портов идёт только на сервере, клиентская сессия не нужна
-    public override PoolSettings PoolSettings => new() { Connected = false };
-
     private const string PortTesterProtoId = "DeviceLinkingSinkPortTester";
 
     [TestPrototypes]

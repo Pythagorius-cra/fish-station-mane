@@ -7,31 +7,32 @@ namespace Content.IntegrationTests.Tests.Damageable;
 
 public sealed class MobThresholdsTest : GameTest
 {
-    // Fish-edit - проверка прототипов не требует клиентской сессии
-    public override PoolSettings PoolSettings => new() { Connected = false };
+    private static string[] _entitiesWithThresholds = GameDataScrounger.EntitiesWithComponent("MobThresholds");
 
     [Test]
     [TestOf(typeof(MobThresholdsComponent))]
+    [TestCaseSource(nameof(_entitiesWithThresholds))]
     [Description("Ensures every entity with mob thresholds has valid mob state configuration corresponding to some AlertPrototype.")]
-    public async Task ValidateMobThresholds()
+    public async Task ValidateMobThresholds(string protoKey)
     {
-        var protoMan = Pair.Server.ProtoMan;
+        var pair = Pair;
+        var server = pair.Server;
 
-        // Fish-start - один проход сохраняет проверку каждой сущности и собирает все ошибки сразу
+        var protoMan = server.ProtoMan;
+
         Assert.Multiple(() =>
         {
-            foreach (var protoKey in GameDataScrounger.EntitiesWithComponent("MobThresholds"))
-            {
-                var proto = protoMan.Index(protoKey);
-                var comp = (MobThresholdsComponent)proto.Components["MobThresholds"].Component;
+            var proto = protoMan.Index(protoKey);
+            var comp = (MobThresholdsComponent)proto.Components["MobThresholds"].Component;
 
-                var alertStates = comp.StateAlertDict.Keys;
-                foreach (var (_, state) in comp.Thresholds)
-                {
-                    Assert.That(alertStates, Does.Contain(state), $"{proto.ID} does not have an alert state for mob state {state}");
-                }
+            // See which mob states are mapped to alerts
+            var alertStates = comp.StateAlertDict.Keys;
+            // Check each mob state that this mob can be in
+            foreach (var (_, state) in comp.Thresholds)
+            {
+                // Make sure that an alert exists for each possible mob state
+                Assert.That(alertStates, Does.Contain(state), $"{proto.ID} does not have an alert state for mob state {state}");
             }
         });
-        // Fish-end
     }
 }

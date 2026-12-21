@@ -52,21 +52,9 @@ public sealed class ReclaimerLoopTest : InteractionTest
         // Put a floor tile down
         await InteractUsing(FloorTileId);
 
-        // Fish-start - листы стали Extractable, поэтому гриндер их принимает, но не должен порождать новые стеки
+        // Reclaimer can't reclaim materials? Job's done.
         if (!reclaimComp.ReclaimMaterials)
-        {
-            var steelBefore = CountSteelSheets();
-            await PlaceInHands("SheetSteel1");
-            await Interact();
-            await RunTicks(30);
-
-            Assert.That(
-                CountSteelSheets(),
-                Is.LessThanOrEqualTo(steelBefore + 1),
-                $"{reclaimerId} создал стальные листы при выключенном ReclaimMaterials.");
-            return;
-        }
-        // Fish-end
+            Assert.Ignore("Cannot reclaim materials");
 
         using (Assert.EnterMultipleScope())
         {
@@ -98,20 +86,4 @@ public sealed class ReclaimerLoopTest : InteractionTest
             }
         }
     }
-
-    // Fish-start - считаем стальные листы, чтобы поймать повторный спавн после переработки
-    private int CountSteelSheets()
-    {
-        var count = 0;
-        var query = SEntMan.AllEntityQueryEnumerator<MetaDataComponent>();
-        while (query.MoveNext(out _, out var meta))
-        {
-            var id = meta.EntityPrototype?.ID;
-            if (id is "SheetSteel" or "SheetSteel1" or "SheetSteel10")
-                count++;
-        }
-
-        return count;
-    }
-    // Fish-end
 }

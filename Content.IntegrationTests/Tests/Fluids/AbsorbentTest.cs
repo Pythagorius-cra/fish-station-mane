@@ -15,9 +15,6 @@ namespace Content.IntegrationTests.Tests.Fluids;
 [TestOf(typeof(AbsorbentComponent))]
 public sealed class AbsorbentTest : GameTest
 {
-    // Fish-edit - впитывание и доливка проверяются на сервере без клиентской сессии
-    public override PoolSettings PoolSettings => new() { Connected = false };
-
     private const string UserDummyId = "UserDummy";
     private const string AbsorbentDummyId = "AbsorbentDummy";
     private const string RefillableDummyId = "RefillableDummy";

@@ -20,9 +20,6 @@ namespace Content.IntegrationTests.Tests.Humanoid;
 [TestOf(typeof(HumanoidProfileSystem))]
 public sealed class HumanoidProfileTests : GameTest
 {
-    // Fish-edit - профили и голоса видов проверяются на сервере без клиентской сессии
-    public override PoolSettings PoolSettings => new() { Connected = false };
-
     private static readonly EntProtoId BaseSpecies = "MobHuman";
     private static readonly ProtoId<SpeciesPrototype> SlimePerson = "SlimePerson";
     public static readonly ProtoId<EmoteSoundsPrototype> SlimeVoice = "FemaleSlime";
@@ -185,33 +182,29 @@ public sealed class HumanoidProfileTests : GameTest
 
     [Test]
     [TestOf(typeof(VocalComponent))]
+    [TestCaseSource(nameof(_species))]
     [Description("Tests that if a species has corresponding UI entries for their VocalComponent, as well as sex mappings for their voice entry in speciesPrototype")]
-    public async Task EnsureValidVoices()
+    public async Task EnsureValidVoices(string species)
     {
         await Server.WaitIdleAsync();
 
         await Server.WaitAssertion(() =>
         {
-            // Fish-start - каждый вид по-прежнему проверяется, в ошибке остаётся id вида
+            var proto = SProtoMan.Index<SpeciesPrototype>(species);
+
+            // Species like skeletons don't need UI entries
+            if (!proto.RoundStart)
+                return;
+
+            var voiceProtos = proto.Voices;
+            var sexedProtos = proto.DefaultSoundsBySex.ToHashSet();
+
             using (Assert.EnterMultipleScope())
             {
-                foreach (var species in _species)
-                {
-                    var proto = SProtoMan.Index<SpeciesPrototype>(species);
-
-                    // Species like skeletons don't need UI entries
-                    if (!proto.RoundStart)
-                        continue;
-
-                    var voiceProtos = proto.Voices;
-                    var sexedProtos = proto.DefaultSoundsBySex.ToHashSet();
-
-                    Assert.That(sexedProtos.IsSubsetOf(voiceProtos), $"{species}: Species with modified `DefaultSoundsBySex` should have an entry added to the `voice` field in the `speciesPrototype`");
-                    Assert.That(voiceProtos.Union(sexedProtos).Any(), $"{species}: Species should have sex mappings for at least one voice set in speciesPrototype");
-                    Assert.That(proto.DefaultSoundsBySex, Has.Length.EqualTo(3), $"{species}: Species should declare a defaultSoundsBySex for every sex");
-                }
+                Assert.That(sexedProtos.IsSubsetOf(voiceProtos), "Species with modified `DefaultSoundsBySex` should have an entry added to the `voice` field in the `speciesPrototype`");
+                Assert.That(voiceProtos.Union(sexedProtos).Any(), "Species should have sex mappings for at least one voice set in speciesPrototype");
+                Assert.That(proto.DefaultSoundsBySex, Has.Length.EqualTo(3), "Species should declare a defaultSoundsBySex for every sex");
             }
-            // Fish-end
         });
     }
 }
