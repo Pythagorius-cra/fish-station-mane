@@ -165,6 +165,7 @@ namespace Content.IntegrationTests.Tests
         /// </summary>
         [Test]
         [Ignore("For some reason this test causes github actions to crash")] // Sunrise
+        // Fish-edit - локальный прогон тоже обрывается: testhost падает с Out of memory
         public async Task SpawnAndDirtyAllEntities()
         {
             var pair = Pair;
