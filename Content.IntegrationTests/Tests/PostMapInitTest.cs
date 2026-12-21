@@ -34,7 +34,8 @@ namespace Content.IntegrationTests.Tests
     {
         public override PoolSettings PoolSettings => new PoolSettings()
         {
-            Connected = true,
+            // Fish-edit - карты грузятся только на сервере, клиентская сессия не нужна
+            Connected = false,
             Dirty = true,
         };
 
@@ -105,6 +106,13 @@ namespace Content.IntegrationTests.Tests
         private static readonly string[] GameMaps = GameDataScrounger.PrototypesOfKind<GameMapPrototype>().Where(x => x != PoolManager.TestMap).ToArray();
         private static readonly ResPath[] AllMapFiles = GameDataScrounger.FilesInDirectoryInVfs("/Maps", "*.yml");
         private static readonly ResPath[] ShuttleMapFiles = GameDataScrounger.FilesInDirectoryInVfs("/Maps/Shuttles", "*.yml");
+        // Fish-start - пустые кейсы тестовых карт и игровых карт не должны попадать в discovery
+        private static readonly HashSet<ResPath> GameMapPaths = LoadGameMapPaths();
+        private static readonly ResPath[] MapsCheckedForSavedInit = AllMapFiles.Where(map => !IsSkippedTestMap(map)).ToArray();
+        private static readonly ResPath[] NonGameMapFiles = AllMapFiles
+            .Where(map => !IsSkippedTestMap(map) && !GameMapPaths.Contains(map.ToRootedPath()))
+            .ToArray();
+        // Fish-end
 
         private static readonly ProtoId<EntityCategoryPrototype> DoNotMapCategory = "DoNotMap";
 
@@ -125,7 +133,34 @@ namespace Content.IntegrationTests.Tests
             "SunriseBox",
             "SunriseDelta",
             "SunriseBagel",
+            // Fish-start - пул SunriseMapPool шире трёх карт, которые раньше проверял GameMapsLoadableTest
+            "SunriseMarathon",
+            "SunrisePacked",
+            "SunriseTrain",
+            // Fish-end
         };
+
+        // Fish-start - игровые карты пула FishMapPool и остальные станционные карты Fish
+        private static readonly string[] FishGameMaps =
+        {
+            "FishDelta",
+            "FishIrefit",
+            "FishBox",
+            "FishSuharik",
+            "FishRefinery",
+            "FishMarathon",
+            "FishOasis",
+            "FishPlasma",
+            "FishBagel",
+            "FishCase",
+            "FishSnowball",
+            "FishPacked",
+            "FishTerraIsland",
+            "FishGeltaStation",
+            "FishBarratry",
+            "FishIshimura",
+        };
+        // Fish-end
 
         private static readonly string[] SunriseDoNotMapWhitelist =
         {
@@ -164,7 +199,8 @@ namespace Content.IntegrationTests.Tests
         };
         private static readonly string[] TotalNoSpawnMaps = NoSpawnMaps.Concat(SunriseNoSpawnMaps).ToArray();
         private static readonly string[] TotalGrids = Grids.Concat(SunriseGrids).ToArray();
-        private static readonly string[] TotalMaps = SunriseGameMaps.ToArray(); // Только санрайз карты.
+        // Fish-edit - проверяем карты обоих пулов, а не только три карты Sunrise
+        private static readonly string[] TotalMaps = SunriseGameMaps.Concat(FishGameMaps).ToArray();
         private static readonly Regex[] TotalWhitelist =
                                         DoNotMapWhitelist.Concat(SunriseDoNotMapWhitelist)
                                         .Select(glob => new Regex(GlobToRegex(glob), RegexOptions.IgnoreCase | RegexOptions.Compiled))
@@ -240,7 +276,7 @@ namespace Content.IntegrationTests.Tests
         }
 
         [Test]
-        [TestCaseSource(nameof(AllMapFiles))]
+        [TestCaseSource(nameof(MapsCheckedForSavedInit))] // Fish-edit - тестовые карты раньше давали пустой успешный кейс
         public async Task NoSavedPostMapInitTest(ResPath map)
         {
             var pair = Pair;
@@ -253,12 +289,6 @@ namespace Content.IntegrationTests.Tests
             var rootedPath = map.ToRootedPath();
 
             var isV7Map = false;
-
-            // ReSharper disable once RedundantLogicalConditionalExpressionOperand
-            if (SkipTestMaps && rootedPath.ToString().StartsWith(TestMapsPath, StringComparison.Ordinal))
-            {
-                return; // We just pass immediately.
-            }
 
             if (!resourceManager.TryContentFileRead(rootedPath, out var fileStream))
             {
@@ -296,24 +326,35 @@ namespace Content.IntegrationTests.Tests
             {
                 Assert.That(IsPreInit(map, loader, deps, ev.RenamedPrototypes, ev.DeletedPrototypes));
             }
+        }
 
-            // Check that the test actually does manage to catch post-init maps and isn't just blindly passing everything.
-            // To that end, create a new post-init map and try verify it.
+        // Fish-start - самопроверка детектора post-init раньше повторялась на каждой карте
+        [Test]
+        public async Task PostMapInitDetectorCatchesInitializedMaps()
+        {
+            var server = Pair.Server;
+            var loader = server.System<MapLoaderSystem>();
+            var deps = server.ResolveDependency<IEntitySystemManager>().DependencyCollection;
+            var ev = new BeforeEntityReadEvent();
+            server.EntMan.EventBus.RaiseEvent(EventSource.Local, ev);
+
             var mapSys = server.System<SharedMapSystem>();
             MapId id = default;
             await server.WaitPost(() => mapSys.CreateMap(out id, runMapInit: false));
             await server.WaitPost(() => server.EntMan.Spawn(null, new MapCoordinates(0, 0, id)));
 
-            // First check that a pre-init version passes
             var path = new ResPath($"{nameof(NoSavedPostMapInitTest)}.yml");
             Assert.That(loader.TrySaveMap(id, path));
             Assert.That(IsPreInit(path, loader, deps, ev.RenamedPrototypes, ev.DeletedPrototypes));
 
-            // and the post-init version fails.
             await server.WaitPost(() => mapSys.InitializeMap(id));
             Assert.That(loader.TrySaveMap(id, path));
             Assert.That(IsPreInit(path, loader, deps, ev.RenamedPrototypes, ev.DeletedPrototypes), Is.False);
+
+            // Fish-edit - карта детектора не должна оставаться в мире после проверки
+            await server.WaitPost(() => mapSys.DeleteMap(id));
         }
+        // Fish-end
 
         private bool IsWhitelistedForMap(EntProtoId protoId, ResPath map)
         {
@@ -538,7 +579,7 @@ namespace Content.IntegrationTests.Tests
         }
 
         [Test]
-        [TestCaseSource(nameof(AllMapFiles))]
+        [TestCaseSource(nameof(NonGameMapFiles))] // Fish-edit - игровые и тестовые карты раньше проходили без загрузки
         [EnsureCVar(Side.Server, typeof(CCVars), nameof(CCVars.GridFill), false)]
         public async Task NonGameMapsLoadableTest(ResPath mapPath)
         {
@@ -546,26 +587,6 @@ namespace Content.IntegrationTests.Tests
             var server = pair.Server;
 
             var mapLoader = server.ResolveDependency<IEntitySystemManager>().GetEntitySystem<MapLoaderSystem>();
-            var resourceManager = server.ResolveDependency<IResourceManager>();
-            var protoManager = server.ResolveDependency<IPrototypeManager>();
-            var cfg = server.ResolveDependency<IConfigurationManager>();
-
-            var gameMaps = protoManager.EnumeratePrototypes<GameMapPrototype>().Select(o => o.MapPath).ToHashSet();
-
-
-            if (gameMaps.Contains(mapPath))
-            {
-                // TODO: You might be able to save like, 1-2 seconds of test time if you eliminate these before
-                //       actually needing a pair.
-                return;
-            }
-
-            var rootedPath = mapPath.ToRootedPath();
-
-            if (SkipTestMaps && rootedPath.ToString().StartsWith(TestMapsPath, StringComparison.Ordinal))
-            {
-                return;
-            }
 
             await server.WaitPost(() =>
             {
@@ -607,6 +628,52 @@ namespace Content.IntegrationTests.Tests
                 });
             });
         }
+
+        // Fish-start - discovery должен знать пути игровых карт без запуска пары
+        private static bool IsSkippedTestMap(ResPath map)
+        {
+            return SkipTestMaps && map.ToRootedPath().ToString().StartsWith(TestMapsPath, StringComparison.Ordinal);
+        }
+
+        private static HashSet<ResPath> LoadGameMapPaths()
+        {
+            var paths = new HashSet<ResPath>();
+            foreach (var file in GameDataScrounger.FilesInDirectory("/Prototypes", "*.yml"))
+            {
+                using var reader = File.OpenText(file);
+                var yaml = new YamlStream();
+                try
+                {
+                    yaml.Load(reader);
+                }
+                catch (Exception)
+                {
+                    continue;
+                }
+
+                foreach (var document in yaml.Documents)
+                {
+                    if (document.RootNode is not YamlSequenceNode sequence)
+                        continue;
+
+                    foreach (var node in sequence)
+                    {
+                        if (node is not YamlMappingNode mapping)
+                            continue;
+
+                        if (!mapping.Children.TryGetValue(new YamlScalarNode("type"), out var typeNode)
+                            || typeNode.AsString() != "gameMap")
+                            continue;
+
+                        if (mapping.Children.TryGetValue(new YamlScalarNode("mapPath"), out var mapPathNode))
+                            paths.Add(new ResPath(mapPathNode.AsString()).ToRootedPath());
+                    }
+                }
+            }
+
+            return paths;
+        }
+        // Fish-end
 
         /// <summary>
         /// Lets us the convert the filepaths to regex without eyeglaze trying to add new paths.

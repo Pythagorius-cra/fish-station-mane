@@ -37,7 +37,6 @@ public sealed partial class AntagGhostRoleTest : AntagTest
     [TestCaseSource(nameof(AntagGameRules))]
     [Description($"Ensures all GameRule entities with {nameof(AntagSelectionComponent)} can properly spawn those roles and they can be taken.")]
     [RunOnSide(Side.Server)]
-    [Ignore("For some reason this test causes github actions to crash")] // Sunrise
     public void TestAntagGhostRoles(string ruleId)
     {
         var rule = SProtoMan.Index<EntityPrototype>(ruleId);
@@ -51,8 +50,10 @@ public sealed partial class AntagGhostRoleTest : AntagTest
         {
             var specifier = SProtoMan.Index(selector.Proto);
             var count = selector.GetTargetAntagCount(_random, 1);
-            // We should always spawn at least one antag if we add a GameRule
-            Assert.That(count, Is.GreaterThan(0));
+            // Fish-start - селектор с min 0 при одном игроке законно даёт ноль антагов
+            if (count <= 0)
+                continue;
+            // Fish-end
 
             if (specifier.SpawnerPrototype == null)
                 continue;

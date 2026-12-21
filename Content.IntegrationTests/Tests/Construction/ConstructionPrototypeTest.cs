@@ -15,7 +15,8 @@ namespace Content.IntegrationTests.Tests.Construction
         // TODO: Create serialization validators for these?
         // Top test definitely can be but writing a serializer takes ages.
 
-        private static string[] _constructions = GameDataScrounger.PrototypesOfKind<ConstructionPrototype>();
+        // Fish-edit - графы конструкций проверяются одним проходом, клиентская сессия не нужна
+        public override PoolSettings PoolSettings => new() { Connected = false };
 
         /// <summary>
         /// Checks every entity prototype with a construction component has a valid start node.
@@ -51,9 +52,8 @@ namespace Content.IntegrationTests.Tests.Construction
 
         [Test]
         [TestOf(typeof(ConstructionPrototype))]
-        [TestCaseSource(nameof(_constructions))]
         [Description("Tests that a given construction prototype has a valid starting and target node, and a valid path between them.")]
-        public async Task ConstructionFormsValidGraph(string protoKey)
+        public async Task ConstructionFormsValidGraph()
         {
             var pair = Pair;
             var server = pair.Server;
@@ -63,33 +63,48 @@ namespace Content.IntegrationTests.Tests.Construction
 
             await server.WaitAssertion(() =>
             {
-                var proto = protoMan.Index<ConstructionPrototype>(protoKey);
-                var start = proto.StartNode;
-                var target = proto.TargetNode;
-                var graph = protoMan.Index(proto.Graph);
-
+                // Fish-start - каждый граф по-прежнему проверяется, ошибки собираются по всем прототипам
                 using (Assert.EnterMultipleScope())
                 {
-                    Assert.That(graph.Nodes.ContainsKey(start),
-                        $"Found no startNode \"{start}\" on graph \"{graph.ID}\"!");
-                    Assert.That(graph.Nodes.ContainsKey(target),
-                        $"Found no targetNode \"{target}\" on graph \"{graph.ID}\"!");
-                }
+                    foreach (var protoKey in GameDataScrounger.PrototypesOfKind<ConstructionPrototype>())
+                    {
+                        var proto = protoMan.Index<ConstructionPrototype>(protoKey);
+                        var start = proto.StartNode;
+                        var target = proto.TargetNode;
+                        var graph = protoMan.Index(proto.Graph);
 
-#pragma warning disable NUnit2045 // Interdependent assertions.
-                Assert.That(graph.TryPath(start, target, out var path),
-                    $"Unable to find path from \"{start}\" to \"{target}\" on graph \"{graph.ID}\"");
-                Assert.That(path, Has.Length.GreaterThanOrEqualTo(1),
-                    $"Unable to find path from \"{start}\" to \"{target}\" on graph \"{graph.ID}\".");
-                var next = path![0];
-                var nextId = next.Entity.GetId(null, null, new(entMan));
-                Assert.That(nextId, Is.Not.Null,
-                    $"The next node ({next.Name}) in the path from the start node ({start}) to the target node ({target}) must specify an entity! Graph: {graph.ID}");
-                Assert.That(protoMan.TryIndex(nextId, out EntityPrototype entity),
-                    $"The next node ({next.Name}) in the path from the start node ({start}) to the target node ({target}) specified an invalid entity prototype ({nextId} [{next.Entity}])");
-                Assert.That(entity!.Components.ContainsKey("Construction"),
-                    $"The next node ({next.Name}) in the path from the start node ({start}) to the target node ({target}) specified an entity prototype ({next.Entity}) without a ConstructionComponent.");
-#pragma warning restore NUnit2045
+                        Assert.That(graph.Nodes.ContainsKey(start),
+                            $"Found no startNode \"{start}\" on graph \"{graph.ID}\" for {proto.ID}!");
+                        Assert.That(graph.Nodes.ContainsKey(target),
+                            $"Found no targetNode \"{target}\" on graph \"{graph.ID}\" for {proto.ID}!");
+
+                        if (!graph.Nodes.ContainsKey(start) || !graph.Nodes.ContainsKey(target))
+                            continue;
+
+                        Assert.That(graph.TryPath(start, target, out var path),
+                            $"Unable to find path from \"{start}\" to \"{target}\" on graph \"{graph.ID}\" for {proto.ID}");
+                        if (path == null)
+                            continue;
+
+                        Assert.That(path, Has.Length.GreaterThanOrEqualTo(1),
+                            $"Unable to find path from \"{start}\" to \"{target}\" on graph \"{graph.ID}\" for {proto.ID}.");
+                        if (path.Length < 1)
+                            continue;
+
+                        var next = path[0];
+                        var nextId = next.Entity.GetId(null, null, new(entMan));
+                        Assert.That(nextId, Is.Not.Null,
+                            $"The next node ({next.Name}) in the path from the start node ({start}) to the target node ({target}) must specify an entity! Graph: {graph.ID}");
+                        Assert.That(protoMan.TryIndex(nextId, out EntityPrototype entity),
+                            $"The next node ({next.Name}) in the path from the start node ({start}) to the target node ({target}) specified an invalid entity prototype ({nextId} [{next.Entity}])");
+                        if (entity == null)
+                            continue;
+
+                        Assert.That(entity.Components.ContainsKey("Construction"),
+                            $"The next node ({next.Name}) in the path from the start node ({start}) to the target node ({target}) specified an entity prototype ({next.Entity}) without a ConstructionComponent.");
+                    }
+                }
+                // Fish-end
             });
         }
     }

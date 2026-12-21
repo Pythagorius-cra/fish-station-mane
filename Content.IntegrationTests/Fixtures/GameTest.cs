@@ -244,6 +244,10 @@ public abstract partial class GameTest
 
             await CleanUpEntities();
 
+            // Fish-start - fast recycle не сбрасывает сущности, поэтому хвост пустой пары нужно сбросить сразу
+            await MarkEmptyPairDirtyIfEntitiesRemain();
+            // Fish-end
+
             // And other teardown logic will go here. Eventually.
 
         }
@@ -263,4 +267,34 @@ public abstract partial class GameTest
                 await Pair.DisposeAsync();
         }
     }
+
+    // Fish-start - оставшиеся сущности на пустой карте нельзя отдавать в fast recycle
+    private async Task MarkEmptyPairDirtyIfEntitiesRemain()
+    {
+        // Пары с выключенным dummy ticker держат игрока, их нельзя считать пустыми.
+        // FlushEntities здесь нельзя: CleanReturn ещё должен удалить Pair.TestMap.
+        if (_pairDestroyed || Pair.Settings is not PoolSettings pool || pool.Map != PoolManager.TestMap || !pool.DummyTicker || pool.InLobby)
+            return;
+
+        var leftover = 0;
+        await Server.WaitPost(() => leftover = Server.EntMan.EntityCount);
+        if (leftover == 0)
+            return;
+
+        Pair.Settings = new PoolSettings
+        {
+            Connected = pool.Connected,
+            Dirty = true,
+            DummyTicker = pool.DummyTicker,
+            InLobby = pool.InLobby,
+            AdminLogsEnabled = pool.AdminLogsEnabled,
+            Map = pool.Map,
+            NoLoadContent = pool.NoLoadContent,
+            Fresh = pool.Fresh,
+            Destructive = pool.Destructive,
+            DisableInterpolate = pool.DisableInterpolate,
+            NoLoadTestPrototypes = pool.NoLoadTestPrototypes,
+        };
+    }
+    // Fish-end
 }

@@ -19,6 +19,7 @@ public sealed class FishCuffBreakoutPushInterruptTest
 - type: entity
   id: FishCuffBreakoutDummy
   name: FishCuffBreakoutDummy
+  suffix: Fish
   components:
   - type: Cuffable
   - type: Hands
@@ -36,6 +37,7 @@ public sealed class FishCuffBreakoutPushInterruptTest
 - type: entity
   id: FishHandcuffsDummy
   name: FishHandcuffsDummy
+  suffix: Fish
   components:
   - type: Handcuff
   - type: UseDelay
