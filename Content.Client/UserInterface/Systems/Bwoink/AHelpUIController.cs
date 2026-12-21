@@ -43,6 +43,8 @@ public sealed partial class AHelpUIController: UIController, IOnSystemChanged<Bw
     [UISystemDependency] private readonly AudioSystem _audio = default!;
 
     private BwoinkSystem? _bwoinkSystem;
+    // Fish-edit - владелец окна нужен, чтобы пересоздать ahelp после смены локального игрока
+    private NetUserId? _uiHelperOwner;
     private MenuButton? GameAHelpButton => UIManager.GetActiveUIWidgetOrNull<GameTopMenuBar>()?.AHelpButton;
     private Button? LobbyAHelpButton => (UIManager.ActiveScreen as SunriseLobbyGui)?.AHelpButton;
     public IAHelpUIHandler? UIHelper;
@@ -118,6 +120,11 @@ public sealed partial class AHelpUIController: UIController, IOnSystemChanged<Bw
         _bwoinkSystem!.OnBwoinkTextMessageRecieved -= ReceivedBwoink;
         _bwoinkSystem!.OnBwoinkCooldownReceived -= ReceivedCooldown; // Sunrise-Edit
         _bwoinkSystem = null;
+        // Fish-start - после переподключения старое окно держит выгруженный AdminSystem и чужой список игроков
+        UIHelper?.Dispose();
+        UIHelper = null;
+        _uiHelperOwner = null;
+        // Fish-end
     }
 
     private void SetAHelpPressed(bool pressed)
@@ -196,14 +203,17 @@ public sealed partial class AHelpUIController: UIController, IOnSystemChanged<Bw
     public void EnsureUIHelper()
     {
         var isAdmin = _adminManager.HasFlag(AdminFlags.Adminhelp);
+        var ownerUserId = _playerManager.LocalUser;
 
-        if (UIHelper != null && UIHelper.IsAdmin == isAdmin)
+        // Fish-start - окно нельзя переиспользовать, если сменился локальный игрок
+        if (UIHelper != null && UIHelper.IsAdmin == isAdmin && ownerUserId != null && _uiHelperOwner == ownerUserId)
             return;
+        // Fish-end
 
         UIHelper?.Dispose();
-        var ownerUserId = _playerManager.LocalUser!.Value;
-
-        UIHelper = isAdmin ? new AdminAHelpUIHandler(ownerUserId, _bwoinkSystem) : new UserAHelpUIHandler(ownerUserId, _bwoinkSystem); // Sunrise-Edit
+        var createdOwner = ownerUserId!.Value;
+        _uiHelperOwner = createdOwner;
+        UIHelper = isAdmin ? new AdminAHelpUIHandler(createdOwner, _bwoinkSystem) : new UserAHelpUIHandler(createdOwner, _bwoinkSystem); // Sunrise-Edit
         UIHelper.DiscordRelayChanged(_discordRelayActive);
 
         UIHelper.SendMessageAction = (userId, textMessage, playSound, adminOnly) => _bwoinkSystem?.Send(userId, textMessage, playSound, adminOnly);

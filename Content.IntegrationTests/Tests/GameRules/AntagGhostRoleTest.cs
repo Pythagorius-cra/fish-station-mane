@@ -34,10 +34,33 @@ public sealed partial class AntagGhostRoleTest : AntagTest
 
     [Test]
     [TestOf(typeof(GameTicker)), TestOf(typeof(AntagSelectionSystem)), TestOf(typeof(AntagSelectionComponent)), TestOf(typeof(GhostRoleSystem))]
-    [TestCaseSource(nameof(AntagGameRules))]
     [Description($"Ensures all GameRule entities with {nameof(AntagSelectionComponent)} can properly spawn those roles and they can be taken.")]
     [RunOnSide(Side.Server)]
-    public void TestAntagGhostRoles(string ruleId)
+    public void TestAntagGhostRoles()
+    {
+        // Fish-start - каждое правило по-прежнему проверяется отдельно, но станция больше не перезагружается на каждый прототип
+        var failures = new List<string>();
+        foreach (var ruleId in AntagGameRules)
+        {
+            try
+            {
+                AssertAntagGhostRoleRule(ruleId);
+            }
+            catch (Exception ex)
+            {
+                failures.Add($"{ruleId}: {ex.Message}");
+            }
+            finally
+            {
+                STicker.ClearGameRules();
+            }
+        }
+
+        Assert.That(failures, Is.Empty, string.Join("\n", failures));
+        // Fish-end
+    }
+
+    private void AssertAntagGhostRoleRule(string ruleId)
     {
         var rule = SProtoMan.Index<EntityPrototype>(ruleId);
         Assert.That(rule.TryComp<AntagSelectionComponent>(out var antag, SEntMan.ComponentFactory), Is.True);
@@ -65,8 +88,12 @@ public sealed partial class AntagGhostRoleTest : AntagTest
         var roleEnumerator = SEntMan.EntityQueryEnumerator<GhostRoleAntagSpawnerComponent, GhostRoleComponent, TransformComponent>();
         while (roleEnumerator.MoveNext(out var spawner, out var role, out var xform))
         {
+            // Fish-start - предыдущее правило могло оставить свой спавнер, его не считаем частью текущего
+            if (spawner.Rule != gameRule)
+                continue;
+            // Fish-end
+
             // Ensure the ghost role spawner spawned correctly!
-            Assert.That(spawner.Rule, Is.EqualTo(gameRule));
             Assert.That(spawner.Definition, Is.Not.Null);
             AssertGhostRoleTaken(spawner, role, xform);
             var value = rules[spawner.Definition.Value];
@@ -74,7 +101,7 @@ public sealed partial class AntagGhostRoleTest : AntagTest
         }
 
         // Ensure all ghost roles spawned and were assigned!!!
-        Assert.That(rules.Values, Is.All.Zero);
+        Assert.That(rules.Values, Is.All.Zero, $"Правило {ruleId} не выдало ожидаемое число ghost role.");
 
         // End all rules
         STicker.ClearGameRules();
