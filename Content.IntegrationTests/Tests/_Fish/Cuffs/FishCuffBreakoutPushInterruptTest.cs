@@ -49,13 +49,27 @@ public sealed class FishCuffBreakoutPushInterruptTest
         var server = pair.Server;
         var entMan = server.EntMan;
 
+        EntityUid cuffs = default;
+        var hasCuffs = false;
+        var breakoutTime = 0f;
+
+        // Fish-start - спавн наручников вынесен из WaitAssertion
+        await server.WaitPost(() =>
+        {
+            cuffs = entMan.SpawnEntity("Handcuffs", MapCoordinates.Nullspace);
+            hasCuffs = entMan.TryGetComponent(cuffs, out HandcuffComponent? cuff);
+            if (cuff != null)
+                breakoutTime = cuff.BreakoutTime;
+        });
+
         await server.WaitAssertion(() =>
         {
-            var cuffs = entMan.SpawnEntity("Handcuffs", MapCoordinates.Nullspace);
-            Assert.That(entMan.TryGetComponent(cuffs, out HandcuffComponent? cuff), Is.True);
-            Assert.That(cuff!.BreakoutTime, Is.EqualTo(60f));
-            entMan.DeleteEntity(cuffs);
+            Assert.That(hasCuffs, Is.True);
+            Assert.That(breakoutTime, Is.EqualTo(60f));
         });
+
+        await server.WaitPost(() => entMan.DeleteEntity(cuffs));
+        // Fish-end
 
         await pair.CleanReturnAsync();
     }
