@@ -37,6 +37,9 @@ public sealed partial class TestPair
 
     protected override async Task Recycle(PairSettings next, TextWriter testOut)
     {
+        // Fish-edit - SetupSeed в GetPair идёт после recycle, поэтому RestartRound иначе грузит карту на RNG прошлого теста
+        SetupSeed();
+
         // Move to pre-round lobby. Required to toggle dummy ticker on and off
         var gameTicker = Server.System<GameTicker>();
         if (gameTicker.RunLevel != GameRunLevel.PreRoundLobby)

@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Reflection;
 using Content.Client._Fish.Medical.Surgery;
 using Content.Client._Starlight.Medical.Surgery;
+using Content.IntegrationTests.Pair;
 using Content.Shared.Body;
 using Content.Shared.Humanoid;
 using Content.Shared.Starlight.Medical.Surgery;
@@ -11,6 +12,7 @@ using Content.Shared.Starlight.Medical.Surgery.Effects.Step;
 using Content.Shared.Starlight.Medical.Surgery.Steps.Parts;
 using Robust.Client.GameObjects;
 using Robust.Client.Graphics;
+using Robust.Client.Player;
 using Robust.Client.UserInterface;
 using Robust.Client.UserInterface.Controls;
 using Robust.Shared.GameObjects;
@@ -450,13 +452,27 @@ public sealed class FishSurgeryWindowTest
     public async Task RejectedRequestUnlocksStepWithoutSnapshot()
     {
         await using var pair = await PoolManager.GetServerClient(new PoolSettings { Connected = true });
+        var server = pair.Server;
         var client = pair.Client;
         SurgeryBui bui = null;
         EntityUid patient = default;
         EntityUid surgery = default;
+        EntityUid leftover = default;
         SurgeryStepButton firstStep = null;
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var requestUntil = typeof(SurgeryBui).GetField("_fishRequestUntil", flags)!;
+
+        // Быстрый recycle пула не сбрасывает привязку dummy-ticker сессии: без скальпеля RefreshUI гасит шаг.
+        await server.WaitPost(() =>
+        {
+            leftover = server.EntMan.SpawnEntity("MobHuman", MapCoordinates.Nullspace);
+            server.PlayerMan.SetAttachedEntity(pair.Player!, leftover);
+        });
+        // Ждём появления локальной сущности на клиенте.
+        await pair.RunUntilSynced();
+        await client.WaitAssertion(() =>
+            Assert.That(client.ResolveDependency<IPlayerManager>().LocalEntity, Is.Not.Null));
+        await DetachDummyTickerSession(pair);
 
         await client.WaitPost(() =>
         {
@@ -482,7 +498,8 @@ public sealed class FishSurgeryWindowTest
             var window = (FishSurgeryWindow) typeof(SurgeryBui).GetField("_window", flags)!.GetValue(bui)!;
             firstStep = window.Steps.Children.OfType<SurgeryStepButton>().First();
         });
-        await client.WaitAssertion(() => Assert.That(firstStep.Button.Disabled, Is.False));
+        await client.WaitAssertion(() =>
+            Assert.That(firstStep.Button.Disabled, Is.False, $"tooltip={firstStep.ToolTip}"));
         await client.WaitPost(() =>
         {
             requestUntil.SetValue(bui, client.Timing.CurTime + TimeSpan.FromHours(1));
@@ -499,8 +516,35 @@ public sealed class FishSurgeryWindowTest
             client.EntMan.DeleteEntity(patient);
             client.EntMan.DeleteEntity(surgery);
         });
+        await server.WaitPost(() =>
+        {
+            if (server.EntMan.EntityExists(leftover))
+                server.EntMan.DeleteEntity(leftover);
+        });
         await pair.CleanReturnAsync();
     }
+
+    /// <summary>Снимает leftover-привязку dummy-ticker сессии, иначе CanPerformStep требует инструмент.</summary>
+    private static async Task DetachDummyTickerSession(TestPair pair)
+    {
+        var server = pair.Server;
+        var client = pair.Client;
+
+        await server.WaitPost(() =>
+        {
+            if (pair.Player is { AttachedEntity: not null } session)
+                server.PlayerMan.SetAttachedEntity(session, null);
+        });
+
+        // Ждём, пока клиент сбросит LocalEntity.
+        await pair.RunUntilSynced();
+
+        await server.WaitAssertion(() =>
+            Assert.That(pair.Player?.AttachedEntity, Is.Null));
+        await client.WaitAssertion(() =>
+            Assert.That(client.ResolveDependency<IPlayerManager>().LocalEntity, Is.Null));
+    }
+
     /// <summary>Повторное открытие BUI не использует прогресс и подтверждение прошлой локальной сессии.</summary>
     [Test]
     public async Task ReopenClearsTransientActionState()
