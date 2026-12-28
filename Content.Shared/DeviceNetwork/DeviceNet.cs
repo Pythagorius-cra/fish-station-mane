@@ -1,3 +1,4 @@
+using System;
 using Robust.Shared.Random;
 using Content.Shared.DeviceNetwork.Components;
 
@@ -120,13 +121,26 @@ public sealed class DeviceNet
     private string GenerateValidAddress(string? prefix)
     {
         prefix = string.IsNullOrWhiteSpace(prefix) ? null : Loc.GetString(prefix);
-        string address;
-        do
+        // Fish-start: если RNG залип на одном значении, случайный поиск адреса зависает навсегда
+        const int randomAttempts = 64;
+        for (var attempt = 0; attempt < randomAttempts; attempt++)
         {
             var num = _random.Next();
-            address = $"{prefix}{num >> 16:X4}-{num & 0xFFFF:X4}";
-        } while (Devices.ContainsKey(address));
+            var randomAddress = $"{prefix}{num >> 16:X4}-{num & 0xFFFF:X4}";
+            if (!Devices.ContainsKey(randomAddress))
+                return randomAddress;
+        }
 
-        return address;
+        // Последовательный перебор гарантирует свободный адрес даже при сломанном RNG.
+        for (uint value = 0; ; value++)
+        {
+            var fallbackAddress = $"{prefix}{value >> 16:X4}-{value & 0xFFFF:X4}";
+            if (!Devices.ContainsKey(fallbackAddress))
+                return fallbackAddress;
+
+            if (value == uint.MaxValue)
+                throw new InvalidOperationException("Device network address space exhausted.");
+        }
+        // Fish-end
     }
 }
